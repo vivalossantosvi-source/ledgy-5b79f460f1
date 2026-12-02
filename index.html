@@ -382,6 +382,30 @@ body::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;z-index:
 .tab.on em{color:#7BE495}
 .env .left{color:#248A3D}.env.over .left{color:#E5483F}.env.warn .left{color:#B07A00}
 .bar i{box-shadow:none}
+
+/* ===== Plan | Actual | Compare ===== */
+.mseg{display:flex;gap:2px;padding:3px;margin:0 0 16px;border-radius:99px;background:rgba(120,130,150,.16);
+  -webkit-backdrop-filter:blur(16px) saturate(1.6);backdrop-filter:blur(16px) saturate(1.6);box-shadow:inset 0 1px 3px rgba(15,23,42,.08),inset 0 0 0 1px rgba(255,255,255,.6)}
+.mseg button{flex:1;min-height:38px;border:0;border-radius:99px;background:transparent;color:var(--ink2);font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:background .2s,color .2s,box-shadow .2s}
+.mseg button.on{background:rgba(255,255,255,.96);color:var(--ink);box-shadow:0 1px 4px rgba(15,23,42,.16),inset 0 0 0 .5px rgba(15,23,42,.04)}
+.item.pa{flex-wrap:wrap;row-gap:10px}
+.item.dim{opacity:.5}
+.item .am .a{font-weight:700}
+.item .am .of{font-size:12px;font-weight:500;color:var(--ink2)}
+.item .bar{flex:0 0 100%;height:10px;margin:0}
+.item .bar i:not([data-w="0"]){min-width:10px}
+.item .cmp{text-align:right;line-height:1.15}
+.item .cmp small{display:block;font-size:11px;font-weight:500;color:var(--ink2);margin-top:2px;letter-spacing:0}
+.item .cmp .d{font-weight:700;font-size:15px}
+.d.under,.cmpn.ok{color:#248A3D}.d.over,.cmpn.bad{color:#E5483F}.d.none,.cmpn.none{color:var(--ink2);font-weight:600}
+.donut .mid .cmpn{font-size:21px}.donut .mid .cmpn.none{font-size:13px}
+.donut .mid small{font-size:10px}
+.ck{width:44px;height:44px;margin:-10px -12px -10px -4px;padding:0;border:0;background:none;display:grid;place-items:center;cursor:pointer}
+.ck span{width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 2px rgba(148,163,184,.65);background:rgba(255,255,255,.5);display:grid;place-items:center;transition:background .2s,box-shadow .2s}
+.ck.on span{background:#34C759;box-shadow:inset 0 0 0 1px rgba(255,255,255,.45),0 2px 6px rgba(52,199,89,.35)}
+.ck.on span::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.ck:disabled{cursor:default}
+.leftbox p.oth{margin-top:4px;opacity:.7;font-size:12px}
 </style>
 </head>
 <body>
@@ -447,6 +471,40 @@ function weekTotals(w){
   r.left=Math.round((doc.pay-r.total)*100)/100; return r;
 }
 
+
+/* ---------- plan / actual / compare ---------- */
+var mode="plan";
+var paid={}; try{ paid=JSON.parse(localStorage.getItem("ledgy_paid")||"{}")||{}; }catch(e){ paid={}; }
+var VAR_CATS={"gas":1,"food":1,"mom":1,"money for me":1,"savings":1};
+function itemKey(name){ return String(name).toLowerCase().replace(/\(.*?\)/g,"").replace(/\bminimum\b/g,"").replace(/\s+/g," ").trim(); }
+function r2(n){ return Math.round(n*100)/100; }
+function sf(n){ return Math.abs(n-Math.round(n))<0.005?fmt0(n):fmt(n); }
+/* Real spending for one plan week from the logged purchases. actual===null means "no data for this line". */
+function weekActuals(w){
+  var today=ymd(new Date()), started=w.start<=today, used={};
+  var ps=started?(doc.purchases||[]).filter(function(p){ return p.date>=w.start && p.date<=w.end; }):[];
+  var out={items:[],other:0,diff:0,diffN:0,spent:0};
+  w.items.forEach(function(it){
+    var k=itemKey(it.name), row={plan:it.amount,kind:it.kind,actual:null};
+    if(VAR_CATS[k]){                                   /* envelope lines: purchases in the same category */
+      var sum=0,n=0; ps.forEach(function(p){ if(String(p.category).toLowerCase()===k){ sum+=p.amount; n++; used[p.id]=1; } });
+      row.variable=true; if(n) row.actual=r2(sum);
+    } else if(started){                                /* bills / fixed: a matching purchase, or the tick box */
+      var m=null; ps.forEach(function(p){ if(!m && !used[p.id] && String(p.item).toLowerCase().indexOf(k)>=0) m=p; });
+      if(m){ used[m.id]=1; row.actual=m.amount; row.matched=true; }
+      else if(paid[w.n+"|"+it.name]){ row.actual=it.amount; row.ticked=true; }
+      row.fixed=true;
+    }
+    row.spent=row.actual===null?0:row.actual; out.spent+=row.spent;
+    if(row.actual!==null){ out.diff+=it.amount-row.actual; out.diffN++; }
+    out.items.push(row);
+  });
+  ps.forEach(function(p){ if(!used[p.id]) out.other+=p.amount; });
+  out.other=r2(out.other); out.spent=r2(out.spent); out.diff=r2(out.diff); out.started=started;
+  return out;
+}
+function barState(spent,plan){ var r=plan>0?spent/plan:(spent>0?2:0); return r>1?"rgba(255,105,97,.88)":r>=0.8?"rgba(255,204,0,.92)":"rgba(52,199,89,.92)"; }
+
 /* ---------- render ---------- */
 function render(){
   if(!doc){ return; }
@@ -483,12 +541,14 @@ function render(){
   h+='</div><p class="note">Week runs Thursday to Wednesday. Going over is okay, it just shows in red.</p><div class="legend2"><span><i style="background:var(--green)"></i>On track</span><span><i style="background:var(--amber)"></i>Close to limit</span><span><i style="background:var(--red)"></i>Over</span></div>';
 
   /* plan */
-  var w=doc.plan[sel], T=weekTotals(w);
+  var w=doc.plan[sel], T=weekTotals(w), A=weekActuals(w);
+  var V={credit:T.credit,debit:T.debit,either:T.either,total:T.total,left:T.left};          /* numbers shown in donut / legend / TOTAL / left-over box */
+  if(mode==="actual"){ V={credit:0,debit:0,either:0}; A.items.forEach(function(r){ V[r.kind]+=r.spent; }); V.total=A.spent; V.left=r2(doc.pay-A.spent); }
   h+='<h2>Where each paycheck goes</h2><div class="tabs">';
   doc.plan.forEach(function(p,i){ var t=weekTotals(p);
     h+='<button class="tab'+(i===sel?" on":"")+'" data-tab="'+i+'"><b>Week '+p.n+'</b><span>'+esc(p.dates)+'</span><em>'+fmt0(t.left)+' left</em></button>'; });
-  h+='</div><div class="card"><div class="donut"><div class="svg"><svg viewBox="0 0 200 200"><defs><linearGradient id="fsheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient><linearGradient id="fg0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6FB4FF" stop-opacity=".62"/><stop offset="1" stop-color="#0A84FF" stop-opacity=".8"/></linearGradient><linearGradient id="fg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE55C" stop-opacity=".72"/><stop offset="1" stop-color="#FFD60A" stop-opacity=".92"/></linearGradient><linearGradient id="fg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#CBD5E1" stop-opacity=".8"/><stop offset="1" stop-color="#94A3B8" stop-opacity=".8"/></linearGradient><linearGradient id="fg3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6FE08A" stop-opacity=".85"/><stop offset="1" stop-color="#34C759" stop-opacity=".95"/></linearGradient></defs><circle cx="100" cy="100" r="76" stroke="rgba(255,255,255,.55)" style="stroke-dasharray:1000 0"/><circle cx="100" cy="100" r="76" stroke="rgba(148,163,184,.14)" style="stroke-dasharray:1000 0"/>';
-  var C=2*Math.PI*76, acc=0, sl=[["Credit card",T.credit,"url(#fg0)"],["Chequing",T.debit,"url(#fg1)"],["Either one",T.either,"url(#fg2)"],["Left over",Math.max(T.left,0),"url(#fg3)"]];
+  h+='</div><div class="card"><div class="mseg" role="group" aria-label="View">'+[["plan","Plan"],["actual","Actual"],["compare","Compare"]].map(function(m){ return '<button type="button" data-mode="'+m[0]+'" class="'+(mode===m[0]?"on":"")+'">'+m[1]+'</button>'; }).join("")+'</div><div class="donut"><div class="svg"><svg viewBox="0 0 200 200"><defs><linearGradient id="fsheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient><linearGradient id="fg0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6FB4FF" stop-opacity=".62"/><stop offset="1" stop-color="#0A84FF" stop-opacity=".8"/></linearGradient><linearGradient id="fg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE55C" stop-opacity=".72"/><stop offset="1" stop-color="#FFD60A" stop-opacity=".92"/></linearGradient><linearGradient id="fg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#CBD5E1" stop-opacity=".8"/><stop offset="1" stop-color="#94A3B8" stop-opacity=".8"/></linearGradient><linearGradient id="fg3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6FE08A" stop-opacity=".85"/><stop offset="1" stop-color="#34C759" stop-opacity=".95"/></linearGradient></defs><circle cx="100" cy="100" r="76" stroke="rgba(255,255,255,.55)" style="stroke-dasharray:1000 0"/><circle cx="100" cy="100" r="76" stroke="rgba(148,163,184,.14)" style="stroke-dasharray:1000 0"/>';
+  var C=2*Math.PI*76, acc=0, sl=[["Credit card",V.credit,"url(#fg0)"],["Chequing",V.debit,"url(#fg1)"],["Either one",V.either,"url(#fg2)"],["Left over",Math.max(V.left,0),"url(#fg3)"]];
   function arc(k,r,stroke,extra,len,off){ var sc=r/76, Cr=2*Math.PI*r, pv=lastDash[k]||[0,0];
     return '<circle cx="100" cy="100" r="'+r+'" stroke="'+stroke+'"'+katt(k)+' data-len="'+(len*sc)+'" data-off="'+(off*sc)+'" data-c="'+Cr+'" style="'+extra+'stroke-dasharray:'+pv[0]+' '+Cr+';stroke-dashoffset:'+pv[1]+'"/>'; }
   sl.forEach(function(s,i){ var len=s[1]/doc.pay*C;
@@ -497,17 +557,39 @@ function render(){
     h+=arc("dno"+i,88.5,"rgba(255,255,255,.7)","stroke-width:1.4px;",len,-acc);   /* faint outer rim */
     h+=arc("dni"+i,63.5,"rgba(255,255,255,.55)","stroke-width:1.4px;",len,-acc);  /* faint inner rim */
     acc+=len; });
-  h+='</svg><div class="mid"><small>LEFT OVER</small><b>'+numSpan("dnl",T.left)+'</b></div></div><div class="legend">'+
-     '<div><i class="fdot-c"></i><span>Credit card</span><b>'+fmt0(T.credit)+'</b></div>'+
-     '<div><i class="fdot-d"></i><span>Chequing</span><b>'+fmt0(T.debit)+'</b></div>'+
-     '<div><i class="fdot-e"></i><span>Either one</span><b>'+fmt0(T.either)+'</b></div>'+
-     '<div><i style="background:#34C759"></i><span>Left over</span><b>'+fmt0(T.left)+'</b></div></div></div></div>';
+  var mid;
+  if(mode==="compare"){
+    if(!A.diffN) mid='<small>vs plan</small><b class="cmpn none">no data</b>';
+    else if(Math.abs(A.diff)<0.5) mid='<small>vs plan</small><b class="cmpn ok">On plan</b>';
+    else mid='<b class="cmpn '+(A.diff>0?"ok":"bad")+'">'+sf(Math.abs(A.diff))+'</b><small>'+(A.diff>0?"more than planned":"less than planned")+'</small>';
+  } else mid='<small>LEFT OVER</small><b>'+numSpan("dnl",V.left)+'</b>';
+  h+='</svg><div class="mid">'+mid+'</div></div><div class="legend">'+
+     '<div><i class="fdot-c"></i><span>Credit card</span><b>'+fmt0(V.credit)+'</b></div>'+
+     '<div><i class="fdot-d"></i><span>Chequing</span><b>'+fmt0(V.debit)+'</b></div>'+
+     '<div><i class="fdot-e"></i><span>Either one</span><b>'+fmt0(V.either)+'</b></div>'+
+     '<div><i style="background:#34C759"></i><span>Left over</span><b>'+fmt0(V.left)+'</b></div></div></div></div>';
   h+='<div class="items" style="margin-top:12px">';
   w.items.forEach(function(it,i){
-    h+='<div class="item '+it.kind+'"><div class="ic">'+it.icon+'</div><div class="nm">'+esc(it.name)+'</div><div class="am"><span class="ed"'+
-       ed({title:it.name+" (Week "+w.n+")",kind:"number",value:it.amount,edit:{op:"plan",week:sel,item:i,field:"amount"}})+'>'+fmt(it.amount)+'</span></div></div>'; });
-  h+='</div><div class="total"><span>TOTAL</span><b>'+fmt(T.total)+'</b></div>'+
-     '<div class="leftbox"><div class="r"><span>Money left over</span><b>'+fmt(T.left)+'</b></div><p>'+esc(w.leftNote||"")+'</p></div>';
+    var r=A.items[i], planEd='<span class="ed"'+ed({title:it.name+" (Week "+w.n+")",kind:"number",value:it.amount,edit:{op:"plan",week:sel,item:i,field:"amount"}})+'>'+fmt(it.amount)+'</span>';
+    var am, bar="", ck="", cls="", pa="";
+    if(mode==="plan"){ am=planEd; }
+    else {
+      if(r.fixed){ var on=r.matched||r.ticked;
+        ck='<button class="ck'+(on?" on":"")+'" type="button"'+(r.matched?" disabled":"")+' data-ck="'+esc(w.n+"|"+it.name)+'" aria-label="'+(on?"Paid":"Mark as paid")+'"><span></span></button>'; }
+      if(mode==="actual"){
+        am='<b class="a">'+sf(r.spent)+'</b>'+(r.variable&&r.actual!==null?' <span class="of">of '+sf(it.amount)+'</span>':'');
+        if(r.variable&&r.actual!==null){ pa=" pa"; bar='<div class="bar"><i'+katt("pv"+w.n+"_"+i)+' data-w="'+Math.min(100,it.amount>0?r.actual/it.amount*100:100)+'" style="background:'+barState(r.actual,it.amount)+'"></i></div>'; }
+        if(r.actual===null) cls=" dim";
+      } else {                                          /* compare */
+        if(r.actual===null){ am='<div class="cmp"><b class="d none">no data</b><small>'+sf(it.amount)+' planned</small></div>'; }
+        else { var df=r2(it.amount-r.actual), t=Math.abs(df)<0.5?'<b class="d under">Paid</b>':'<b class="d '+(df>0?"under":"over")+'">'+sf(Math.abs(df))+(df>0?" under":" over")+'</b>';
+          am='<div class="cmp">'+t+'<small>'+sf(r.actual)+' of '+sf(it.amount)+'</small></div>'; }
+      }
+    }
+    h+='<div class="item '+it.kind+pa+cls+'"><div class="ic">'+it.icon+'</div><div class="nm">'+esc(it.name)+'</div><div class="am">'+am+'</div>'+ck+bar+'</div>'; });
+  h+='</div><div class="total"><span>TOTAL</span><b>'+fmt(V.total)+'</b></div>'+
+     '<div class="leftbox"><div class="r"><span>Money left over</span><b>'+fmt(V.left)+'</b></div><p>'+esc(w.leftNote||"")+'</p>'+
+     (mode!=="plan"&&A.started&&A.other>0?'<p class="oth">Also logged, not in this plan: '+fmt(A.other)+'</p>':'')+'</div>';
 
   /* bar chart */
   var maxL=Math.max.apply(null,doc.plan.map(function(p){return weekTotals(p).left;}).concat([1]));
@@ -694,6 +776,10 @@ var tt; function toast(t){ var el=document.getElementById("toast"); el.textConte
 
 document.addEventListener("click",function(ev){
   if(ev.target.id==="setl"){ ev.preventDefault(); openSettings(); return; }
+  var mb=ev.target.closest("[data-mode]");
+  if(mb){ ev.preventDefault(); mode=mb.dataset.mode; render(); return; }
+  var ckb=ev.target.closest("[data-ck]");
+  if(ckb){ ev.preventDefault(); if(!ckb.disabled){ var kk=ckb.dataset.ck; if(paid[kk]) delete paid[kk]; else paid[kk]=true; try{ localStorage.setItem("ledgy_paid",JSON.stringify(paid)); }catch(e){} render(); } return; }
   var t=ev.target.closest("[data-edit]");
   if(t){ try{ openEdit(JSON.parse(decodeURIComponent(t.dataset.edit))); }catch(e){} return; }
   var tab=ev.target.closest("[data-tab]");
