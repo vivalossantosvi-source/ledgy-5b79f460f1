@@ -406,6 +406,17 @@ body::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;z-index:
 .ck.on span::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
 .ck:disabled{cursor:default}
 .leftbox p.oth{margin-top:4px;opacity:.7;font-size:12px}
+
+
+/* ===== Short week (negative leftover) ===== */
+.leftbox.short{color:#8A4B00;background:linear-gradient(160deg,rgba(255,255,255,.6) 0%,rgba(255,255,255,.08) 60%),rgba(255,184,0,.18);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 1px rgba(255,184,0,.3),0 8px 22px rgba(255,184,0,.1)}
+.leftbox.short .r b{color:#B07A00}
+.tab em.short{color:#B07A00}
+.tab.on em.short{color:#FFD60A}
+.donut .mid b.short{color:#B07A00}
+.col.short .v{color:#B07A00}
+.col.short .b{background:rgba(255,184,0,.85)}
 </style>
 </head>
 <body>
@@ -439,7 +450,7 @@ var lastNum = {}, lastW = {}, lastDash = {}, firstPaint = true;
 /* ---------- helpers ---------- */
 function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
 function fmt(n){ n = Math.round((+n||0)*100)/100; return (n<0?"-":"")+"$"+Math.abs(n).toLocaleString("en-CA",{minimumFractionDigits:2,maximumFractionDigits:2}); }
-function fmt0(n){ return "$"+Math.round(n).toLocaleString("en-CA"); }
+function fmt0(n){ n=Math.round(+n||0); return (n<0?"-":"")+"$"+Math.abs(n).toLocaleString("en-CA"); }
 function ymd(d){ var m=d.getMonth()+1, day=d.getDate(); return d.getFullYear()+"-"+(m<10?"0":"")+m+"-"+(day<10?"0":"")+day; }
 function addDays(d,n){ var x=new Date(d.getFullYear(),d.getMonth(),d.getDate()+n); return x; }
 function weekBounds(){ var t=new Date(); var s=addDays(t,-((t.getDay()-4+7)%7)); return {s:s,e:addDays(s,6)}; }
@@ -546,12 +557,12 @@ function render(){
   if(mode==="actual"){ V={credit:0,debit:0,either:0}; A.items.forEach(function(r){ V[r.kind]+=r.spent; }); V.total=A.spent; V.left=r2(doc.pay-A.spent); }
   h+='<h2>Where each paycheck goes</h2><div class="tabs">';
   doc.plan.forEach(function(p,i){ var t=weekTotals(p);
-    h+='<button class="tab'+(i===sel?" on":"")+'" data-tab="'+i+'"><b>Week '+p.n+'</b><span>'+esc(p.dates)+'</span><em>'+fmt0(t.left)+' left</em></button>'; });
+    h+='<button class="tab'+(i===sel?" on":"")+'" data-tab="'+i+'"><b>Week '+p.n+'</b><span>'+esc(p.dates)+'</span><em'+(t.left<0?' class="short">Short '+fmt0(Math.abs(t.left)):'>'+fmt0(t.left)+' left')+'</em></button>'; });
   h+='</div><div class="card"><div class="mseg" role="group" aria-label="View">'+[["plan","Plan"],["actual","Actual"],["compare","Compare"]].map(function(m){ return '<button type="button" data-mode="'+m[0]+'" class="'+(mode===m[0]?"on":"")+'">'+m[1]+'</button>'; }).join("")+'</div><div class="donut"><div class="svg"><svg viewBox="0 0 200 200"><defs><linearGradient id="fsheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient><linearGradient id="fg0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6FB4FF" stop-opacity=".62"/><stop offset="1" stop-color="#0A84FF" stop-opacity=".8"/></linearGradient><linearGradient id="fg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE55C" stop-opacity=".72"/><stop offset="1" stop-color="#FFD60A" stop-opacity=".92"/></linearGradient><linearGradient id="fg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#CBD5E1" stop-opacity=".8"/><stop offset="1" stop-color="#94A3B8" stop-opacity=".8"/></linearGradient><linearGradient id="fg3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6FE08A" stop-opacity=".85"/><stop offset="1" stop-color="#34C759" stop-opacity=".95"/></linearGradient></defs><circle cx="100" cy="100" r="76" stroke="rgba(255,255,255,.55)" style="stroke-dasharray:1000 0"/><circle cx="100" cy="100" r="76" stroke="rgba(148,163,184,.14)" style="stroke-dasharray:1000 0"/>';
-  var C=2*Math.PI*76, acc=0, sl=[["Credit card",V.credit,"url(#fg0)"],["Chequing",V.debit,"url(#fg1)"],["Either one",V.either,"url(#fg2)"],["Left over",Math.max(V.left,0),"url(#fg3)"]];
+  var C=2*Math.PI*76, acc=0, den=Math.max(doc.pay,V.total,0.01), sl=[["Credit card",V.credit,"url(#fg0)"],["Chequing",V.debit,"url(#fg1)"],["Either one",V.either,"url(#fg2)"],["Left over",Math.max(V.left,0),"url(#fg3)"]];
   function arc(k,r,stroke,extra,len,off){ var sc=r/76, Cr=2*Math.PI*r, pv=lastDash[k]||[0,0];
     return '<circle cx="100" cy="100" r="'+r+'" stroke="'+stroke+'"'+katt(k)+' data-len="'+(len*sc)+'" data-off="'+(off*sc)+'" data-c="'+Cr+'" style="'+extra+'stroke-dasharray:'+pv[0]+' '+Cr+';stroke-dashoffset:'+pv[1]+'"/>'; }
-  sl.forEach(function(s,i){ var len=s[1]/doc.pay*C;
+  sl.forEach(function(s,i){ var len=s[1]/den*C;
     h+=arc("dn"+i,76,s[2],"",len,-acc);                                   /* translucent gradient slice */
     h+=arc("dns"+i,76,"url(#fsheen)","",len,-acc);                        /* glass sheen */
     h+=arc("dno"+i,88.5,"rgba(255,255,255,.7)","stroke-width:1.4px;",len,-acc);   /* faint outer rim */
@@ -562,12 +573,13 @@ function render(){
     if(!A.diffN) mid='<small>vs plan</small><b class="cmpn none">no data</b>';
     else if(Math.abs(A.diff)<0.5) mid='<small>vs plan</small><b class="cmpn ok">On plan</b>';
     else mid='<b class="cmpn '+(A.diff>0?"ok":"bad")+'">'+sf(Math.abs(A.diff))+'</b><small>'+(A.diff>0?"more than planned":"less than planned")+'</small>';
-  } else mid='<small>LEFT OVER</small><b>'+numSpan("dnl",V.left)+'</b>';
+  } else if(V.left<0) mid='<small>SHORT</small><b class="short">'+numSpan("dnl",Math.abs(V.left))+'</b>';
+  else mid='<small>LEFT OVER</small><b>'+numSpan("dnl",V.left)+'</b>';
   h+='</svg><div class="mid">'+mid+'</div></div><div class="legend">'+
      '<div><i class="fdot-c"></i><span>Credit card</span><b>'+fmt0(V.credit)+'</b></div>'+
      '<div><i class="fdot-d"></i><span>Chequing</span><b>'+fmt0(V.debit)+'</b></div>'+
      '<div><i class="fdot-e"></i><span>Either one</span><b>'+fmt0(V.either)+'</b></div>'+
-     '<div><i style="background:#34C759"></i><span>Left over</span><b>'+fmt0(V.left)+'</b></div></div></div></div>';
+     '<div><i style="background:'+(V.left<0?'#FFB800':'#34C759')+'"></i><span>'+(V.left<0?'Short':'Left over')+'</span><b>'+fmt0(Math.abs(V.left))+'</b></div></div></div></div>';
   h+='<div class="items" style="margin-top:12px">';
   w.items.forEach(function(it,i){
     var r=A.items[i], planEd='<span class="ed"'+ed({title:it.name+" (Week "+w.n+")",kind:"number",value:it.amount,edit:{op:"plan",week:sel,item:i,field:"amount"}})+'>'+fmt(it.amount)+'</span>';
@@ -588,14 +600,14 @@ function render(){
     }
     h+='<div class="item '+it.kind+pa+cls+'"><div class="ic">'+it.icon+'</div><div class="nm">'+esc(it.name)+'</div><div class="am">'+am+'</div>'+ck+bar+'</div>'; });
   h+='</div><div class="total"><span>TOTAL</span><b>'+fmt(V.total)+'</b></div>'+
-     '<div class="leftbox"><div class="r"><span>Money left over</span><b>'+fmt(V.left)+'</b></div><p>'+esc(w.leftNote||"")+'</p>'+
+     '<div class="leftbox'+(V.left<0?' short':'')+'"><div class="r"><span>'+(V.left<0?'Short this week':'Money left over')+'</span><b>'+fmt(Math.abs(V.left))+'</b></div>'+(w.leftNote?'<p>'+esc(w.leftNote)+'</p>':'')+
      (mode!=="plan"&&A.started&&A.other>0?'<p class="oth">Also logged, not in this plan: '+fmt(A.other)+'</p>':'')+'</div>';
 
   /* bar chart */
-  var maxL=Math.max.apply(null,doc.plan.map(function(p){return weekTotals(p).left;}).concat([1]));
+  var maxL=Math.max.apply(null,doc.plan.map(function(p){return Math.max(0,weekTotals(p).left);}).concat([1]));
   h+='<h2>Money left each week</h2><div class="card"><div class="cols">';
-  doc.plan.forEach(function(p,i){ var l=weekTotals(p).left;
-    h+='<div class="col'+(i===sel?" on":"")+'" data-tab="'+i+'"><div class="v">'+fmt0(l)+'</div><div class="b"'+katt("cb"+i)+' data-h="'+Math.max(2,l/maxL*100)+'"></div><div class="x">Wk '+p.n+'</div></div>'; });
+  doc.plan.forEach(function(p,i){ var l=weekTotals(p).left, pos=Math.max(0,l);
+    h+='<div class="col'+(i===sel?" on":"")+(l<0?" short":"")+'" data-tab="'+i+'"><div class="v">'+(l<0?"−"+fmt0(Math.abs(l)):fmt0(l))+'</div><div class="b"'+katt("cb"+i)+' data-h="'+(l<0?2:Math.max(2,pos/maxL*100))+'"></div><div class="x">Wk '+p.n+'</div></div>'; });
   h+='</div></div>';
 
   /* bills */

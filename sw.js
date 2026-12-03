@@ -1,5 +1,5 @@
 // Caches the app shell only. The live data (textdb.dev) is never touched by this worker.
-var CACHE = "ledgy-shell-v4";
+var CACHE = "ledgy-shell-v5";
 var SHELL = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
